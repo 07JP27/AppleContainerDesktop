@@ -41,6 +41,9 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
     private var loadGeneration = 0
     private var inspectionGeneration = 0
     private var inspectionTask: Task<Void, Never>?
+    private var logsGeneration = 0
+    private var logsTask: Task<Void, Never>?
+    private var loadedLogsItemID: String?
     private var isApplyingRows = false
     private var isInspectingSelection = true
     private(set) var launchController: ContainerLaunchViewController?
@@ -108,13 +111,16 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
         showCollection(restoreFocus: false)
         isInspectingSelection = false
         invalidateInspection()
+        invalidateLogs()
         loadGeneration += 1
     }
 
     func showCollection(restoreFocus: Bool = true) {
         guard kind.usesDedicatedDetail else { return }
         invalidateInspection()
+        invalidateLogs()
         detailItemID = nil
+        loadedLogsItemID = nil
         detailViewController?.view.removeFromSuperview()
         detailViewController?.removeFromParent()
         detailViewController = nil
@@ -140,6 +146,12 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
         inspectionGeneration += 1
         inspectionTask?.cancel()
         inspectionTask = nil
+    }
+
+    private func invalidateLogs() {
+        logsGeneration += 1
+        logsTask?.cancel()
+        logsTask = nil
     }
 
     private func onInspectorUpdate(_ snapshot: InspectorSnapshot) {
@@ -1165,9 +1177,11 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
 
     private func showDetail(for item: ResourceListItem) {
         invalidateInspection()
+        invalidateLogs()
         isInspectingSelection = false
         onInspectorUpdate(.empty)
         detailItemID = item.id
+        loadedLogsItemID = nil
         detailViewController?.view.removeFromSuperview()
         detailViewController?.removeFromParent()
         let detail = ResourceDetailViewController(
@@ -1177,7 +1191,16 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
             actions: detailActions(for: item),
             openURL: openURL,
             onBack: { [weak self] in self?.showCollection() },
-            onRefresh: { [weak self] in self?.refreshVisibleDetail() }
+            onRefresh: { [weak self] in self?.refreshVisibleDetail() },
+            onSelectLogsTab: { [weak self] in
+                guard let self else { return }
+                let current = self.rows.first(where: { $0.id == item.id })
+                    ?? self.filteredRows.first(where: { $0.id == item.id })
+                    ?? item
+                if self.loadedLogsItemID != current.id {
+                    self.loadContainerLogs(for: current)
+                }
+            }
         )
         detailViewController = detail
         stack.isHidden = true
@@ -1205,6 +1228,9 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
             return
         }
         inspectDetail(item)
+        if detailViewController?.selectedTab == .logs {
+            loadContainerLogs(for: item)
+        }
     }
 
     private func updateVisibleDetailFromList(id: String, refreshInspection: Bool) {
@@ -1491,6 +1517,11 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
             return
         }
 
+        if operation == .logs, let selected {
+            showContainerLogs(for: selected)
+            return
+        }
+
         if operation.isDestructive, !confirm(operation: operation, target: selected?.title) {
             return
         }
@@ -1523,7 +1554,7 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
                         subtitle: outcome.succeeded ? "Succeeded" : "Failed",
                         command: outcome.command,
                         detail: outcome.output,
-                        json: operation == .stats ? ResourceJSONParser().prettyJSON(outcome.output) : nil
+                        json: operation == .stats ? ResourceJSONParser().prettyJSON(outcome.result?.stdout ?? outcome.output) : nil
                     )
                 )
                 if outcome.succeeded, operation == .delete {
@@ -1534,6 +1565,75 @@ final class ResourceListViewController: NSViewController, NSTableViewDataSource,
                 }
             }
 
+        }
+    }
+
+    private func showContainerLogs(for item: ResourceListItem) {
+        if detailItemID != item.id || detailViewController == nil {
+            showDetail(for: item)
+        }
+        detailViewController?.selectTab(.logs)
+        loadContainerLogs(for: item)
+    }
+
+    private func loadContainerLogs(for item: ResourceListItem) {
+        invalidateLogs()
+        let generation = logsGeneration
+        guard let identifier = item.inspectIdentifier else {
+            detailViewController?.applyLogs(
+                status: "Failed",
+                command: nil,
+                text: "Select a container before running Logs.",
+                isError: true
+            )
+            return
+        }
+
+        let preview = ContainerOperation.logs.arguments(identifier: identifier).map {
+            CLICommandPreview(executable: "container", arguments: $0)
+        }
+        loadedLogsItemID = item.id
+        detailViewController?.applyLogs(
+            status: "Running...",
+            command: preview?.displayString,
+            text: "",
+            isError: false
+        )
+
+        let buffer = StreamingOutputBuffer()
+        let outputHandler: ProcessOutputHandler = { [weak self] event in
+            let snapshotText = buffer.append(event)
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.logsGeneration == generation,
+                      self.detailItemID == item.id else { return }
+                self.detailViewController?.applyLogs(
+                    status: "Running...",
+                    command: preview?.displayString,
+                    text: snapshotText,
+                    isError: false
+                )
+            }
+        }
+
+        logsTask = Task { [operationService, identifier, preview, weak self] in
+            let outcome = await operationService.runContainerOperation(
+                .logs,
+                identifier: identifier,
+                outputHandler: outputHandler
+            )
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self,
+                      self.logsGeneration == generation,
+                      self.detailItemID == item.id else { return }
+                self.detailViewController?.applyLogs(
+                    status: outcome.succeeded ? "Succeeded" : "Failed",
+                    command: outcome.command?.displayString ?? preview?.displayString,
+                    text: outcome.output,
+                    isError: !outcome.succeeded
+                )
+            }
         }
     }
 

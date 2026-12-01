@@ -12,6 +12,33 @@ final class OperationServiceTests: XCTestCase {
         XCTAssertEqual(ContainerOperation.prune.arguments(identifier: nil), ["prune"])
     }
 
+    func testOperationOutcomeOutputCombinesStdoutAndStderr() {
+        let preview = CLICommandPreview(executable: "/fake/container", arguments: ["logs", "-n", "200", "web"])
+        let both = OperationOutcome(
+            title: "Logs",
+            command: preview,
+            result: CLIProcessResult(preview: preview, exitCode: 0, stdout: "info line 1\ninfo line 2", stderr: "error trace"),
+            errorMessage: nil
+        )
+        XCTAssertEqual(both.output, "info line 1\ninfo line 2\nerror trace")
+
+        let stdoutOnly = OperationOutcome(
+            title: "Logs",
+            command: preview,
+            result: CLIProcessResult(preview: preview, exitCode: 0, stdout: "only stdout", stderr: ""),
+            errorMessage: nil
+        )
+        XCTAssertEqual(stdoutOnly.output, "only stdout")
+
+        let stderrOnly = OperationOutcome(
+            title: "Logs",
+            command: preview,
+            result: CLIProcessResult(preview: preview, exitCode: 1, stdout: "", stderr: "only stderr"),
+            errorMessage: nil
+        )
+        XCTAssertEqual(stderrOnly.output, "only stderr")
+    }
+
     func testContainerCreateRunRequestBuildsAdvancedCommands() throws {
         let runRequest = ContainerCreateRunRequest(
             operation: .run,

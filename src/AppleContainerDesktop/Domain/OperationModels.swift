@@ -576,9 +576,8 @@ struct OperationOutcome: Equatable, Sendable {
         guard let result else {
             return ""
         }
-        if !result.stderr.isEmpty {
-            return result.stderr
-        }
-        return result.stdout
+        return [result.stdout, result.stderr]
+            .filter { !$0.isEmpty }
+            .joined(separator: result.stdout.isEmpty || result.stderr.isEmpty ? "" : "\n")
     }
 }

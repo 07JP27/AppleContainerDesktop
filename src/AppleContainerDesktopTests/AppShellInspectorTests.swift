@@ -100,6 +100,29 @@ final class AppShellInspectorTests: XCTestCase {
         XCTAssertFalse(shell.isInspectorVisible)
     }
 
+    func testInspectorDetailDoesNotTruncateLongMultilineOutput() throws {
+        let shell = makeShell()
+        let window = host(shell)
+        defer { release(window) }
+        let lines = (1...25).map { "log line \($0)" }.joined(separator: "\n")
+
+        shell.updateInspector(
+            InspectorSnapshot(
+                title: "Machine Logs",
+                subtitle: "Succeeded",
+                command: CLICommandPreview(executable: "container", arguments: ["machine", "logs", "default"]),
+                detail: lines,
+                json: nil
+            ),
+            from: .containers
+        )
+        shell.view.layoutSubtreeIfNeeded()
+
+        let detailField = try XCTUnwrap(shell.view.inspectorTextField(with: lines))
+        XCTAssertEqual(detailField.maximumNumberOfLines, 0)
+        XCTAssertTrue(detailField.isSelectable)
+    }
+
     private func makeShell() -> AppShellViewController {
         let runner = ResourceFixtureRunner()
         let resolver = ContainerCLIResolver(

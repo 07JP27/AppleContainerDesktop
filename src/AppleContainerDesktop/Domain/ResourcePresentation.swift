@@ -107,9 +107,10 @@ struct ResourceCellValue: Equatable, Sendable {
 
     static func date(_ value: Date?, missing: String = "No creation time was reported.") -> Self {
         guard let value else { return .unavailable(missing) }
+        let formatted = ResourceValueFormatter.date(value)
         return Self(
-            text: ResourceValueFormatter.date(value),
-            tooltip: value.formatted(date: .complete, time: .complete),
+            text: formatted,
+            tooltip: formatted,
             sortValue: .date(value)
         )
     }
@@ -157,7 +158,12 @@ enum ResourceValueFormatter {
     }
 
     static func date(_ value: Date) -> String {
-        value.formatted(date: .abbreviated, time: .shortened)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy/MM/dd HH:mm"
+        return formatter.string(from: value)
     }
 
     static func sizeDescription(_ image: ImageMetadata) -> String {
