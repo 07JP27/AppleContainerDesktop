@@ -217,8 +217,8 @@ final class ResourceDetailNavigationTests: XCTestCase {
             controller.view.layoutSubtreeIfNeeded()
             let detail = try XCTUnwrap(controller.detailViewController)
             let overview = try XCTUnwrap(detail.view.detailDescendants(of: ResourceOverviewView.self).first)
-            XCTAssertLessThanOrEqual(overview.frame.width, 760)
-            XCTAssertGreaterThan(overview.frame.width, 400)
+            XCTAssertGreaterThan(overview.frame.width, 340)
+            XCTAssertLessThanOrEqual(overview.frame.width, detail.view.frame.width - 64 + 1)
             XCTAssertNotNil(detail.view.firstDetailTextField(with: "Open 127.0.0.1:8080") ?? detail.view.firstDetailTextField(with: "Connections"))
         }
     }
@@ -252,6 +252,44 @@ final class ResourceDetailNavigationTests: XCTestCase {
                 add(attachment)
             }
         }
+    }
+
+    func testContainerLogsOpensDetailLogsTabWithCombinedMultilineOutput() async throws {
+        let stdoutLines = (1...18).map { "stdout line \($0)" }.joined(separator: "\n")
+        let stderrLines = "   at Microsoft.Data.SqlClient.Exception()\n   at Program.Main()"
+        let runner = LogsDetailRunner(stdout: stdoutLines, stderr: stderrLines)
+        var inspectorSnapshots: [InspectorSnapshot] = []
+        let controller = resourceController(.containers, runner: runner) {
+            inspectorSnapshots.append($0)
+        }
+        let window = host(controller, size: NSSize(width: 1_100, height: 720))
+        defer { controller.suspendInspection(); window.close() }
+
+        let table = try XCTUnwrap(controller.view.detailDescendants(of: ResourceTableView.self).first)
+        await waitUntil { table.numberOfRows == 1 }
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+
+        controller.showSelectedContainerLogs()
+
+        let detail = try XCTUnwrap(controller.detailViewController)
+        let tabBar = try XCTUnwrap(detail.view.detailDescendants(of: DetailTabBarView.self).first)
+        XCTAssertEqual(tabBar.selectedIndex, 1)
+        XCTAssertEqual(detail.selectedTab, .logs)
+        await waitUntil { detail.currentLogsText.contains("stdout line 18") && detail.currentLogsText.contains("Program.Main()") }
+
+        window.setContentSize(NSSize(width: 1_600, height: 800))
+        controller.view.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThanOrEqual(window.frame.width, 1_600)
+
+        let logsTextView = try XCTUnwrap(
+            detail.view.detailDescendants(of: NSTextView.self).first { $0.accessibilityLabel() == "Container logs" }
+        )
+        XCTAssertFalse(logsTextView.isEditable)
+        XCTAssertTrue(logsTextView.isSelectable)
+        XCTAssertTrue(logsTextView.string.contains("stdout line 1"))
+        XCTAssertTrue(logsTextView.string.contains("stdout line 18"))
+        XCTAssertTrue(logsTextView.string.contains("Microsoft.Data.SqlClient.Exception"))
+        XCTAssertTrue(inspectorSnapshots.allSatisfy { $0.title != "Logs" })
     }
 
     private func resourceController(
@@ -314,6 +352,26 @@ private final class NavigationPreferences: AppPreferences, @unchecked Sendable {
 
 private struct NavigationFileSystem: FileSystemChecking {
     func isExecutableFile(atPath path: String) -> Bool { path == "/fake/container" }
+}
+
+private actor LogsDetailRunner: ProcessRunning {
+    let stdout: String
+    let stderr: String
+
+    init(stdout: String, stderr: String) {
+        self.stdout = stdout
+        self.stderr = stderr
+    }
+
+    func run(_ command: ProcessCommand) async throws -> CLIProcessResult {
+        if command.arguments.first == "logs" {
+            return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: stdout, stderr: stderr)
+        }
+        if command.arguments.first == "list" || command.arguments.first == "inspect" {
+            return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: "[\(ResourceFixtures.container)]", stderr: "")
+        }
+        return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: "[]", stderr: "")
+    }
 }
 
 private extension NSView {

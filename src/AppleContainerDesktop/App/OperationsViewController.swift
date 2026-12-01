@@ -3,12 +3,6 @@ import AppKit
 final class OperationsViewController: NSViewController, ContentReloading {
     private let historyStore: OperationHistoryStoring
     private let stack = NSStackView()
-    private let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .medium
-        return formatter
-    }()
 
     init(historyStore: OperationHistoryStoring = UserDefaultsOperationHistoryStore()) {
         self.historyStore = historyStore
@@ -91,7 +85,7 @@ final class OperationsViewController: NSViewController, ContentReloading {
         title.textColor = record.succeeded ? AppColors.ink : AppColors.danger
         row.addArrangedSubview(title)
 
-        let detail = NSTextField(wrappingLabelWithString: "\(formatter.string(from: record.timestamp)) · exit \(record.exitCode.map(String.init) ?? "unknown") · \(record.command)")
+        let detail = NSTextField(wrappingLabelWithString: "\(ResourceValueFormatter.date(record.timestamp)) · exit \(record.exitCode.map(String.init) ?? "unknown") · \(record.command)")
         detail.font = AppFonts.mono
         detail.textColor = AppColors.muted
         detail.maximumNumberOfLines = 3

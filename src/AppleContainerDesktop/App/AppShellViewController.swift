@@ -583,7 +583,8 @@ final class AppShellViewController: NSViewController, NSMenuItemValidation {
         let valueLabel = NSTextField(wrappingLabelWithString: value)
         valueLabel.font = monospaced ? AppFonts.mono : AppFonts.body
         valueLabel.textColor = AppColors.ink
-        valueLabel.maximumNumberOfLines = monospaced ? 120 : 12
+        valueLabel.maximumNumberOfLines = 0
+        valueLabel.isSelectable = true
         valueLabel.alignment = .left
 
         stack.addArrangedSubview(titleLabel)

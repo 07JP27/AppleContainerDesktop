@@ -135,4 +135,20 @@ final class ResourcePresentationTests: XCTestCase {
         running.metadata = .container(metadata)
         XCTAssertTrue(ResourceListColumn.ports.cell(for: running).links.isEmpty)
     }
+
+    func testDateFormattingUsesSlashSeparatedYearMonthDayAnd24HourTime() throws {
+        var components = DateComponents()
+        components.calendar = Calendar(identifier: .gregorian)
+        components.timeZone = .current
+        components.year = 2026
+        components.month = 12
+        components.day = 1
+        components.hour = 9
+        components.minute = 5
+        let date = try XCTUnwrap(components.date)
+
+        XCTAssertEqual(ResourceValueFormatter.date(date), "2026/12/01 09:05")
+        XCTAssertEqual(ResourceCellValue.date(date).text, "2026/12/01 09:05")
+        XCTAssertEqual(ResourceCellValue.date(date).tooltip, "2026/12/01 09:05")
+    }
 }

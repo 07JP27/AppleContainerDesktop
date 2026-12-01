@@ -232,11 +232,12 @@ final class ResourceOverviewTests: XCTestCase {
         controller.openSelectedResourceDetails()
         await waitForInspection("web", runner: runner)
         controller.showSelectedContainerLogs()
-        await waitUntil { snapshots.last?.detail == "log line" }
+        await waitUntil { controller.detailViewController?.currentLogsText == "log line" }
         await runner.resolve("web")
         try await Task.sleep(for: .milliseconds(25))
-        XCTAssertEqual(snapshots.last?.title, "Logs")
-        XCTAssertNil(snapshots.last?.overview)
+        XCTAssertEqual(controller.detailViewController?.selectedTab, .logs)
+        XCTAssertEqual(controller.detailViewController?.currentLogsText, "log line")
+        XCTAssertTrue(snapshots.allSatisfy { $0.overview == nil })
         controller.reloadContent()
         await waitForInspection("web", runner: runner)
         controller.suspendInspection()
