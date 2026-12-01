@@ -148,7 +148,7 @@ final class ResourcePresentationTests: XCTestCase {
         let date = try XCTUnwrap(components.date)
 
         XCTAssertEqual(ResourceValueFormatter.date(date), "2026/12/01 09:05")
-        XCTAssertEqual(ResourceListCellData.date(date).text, "2026/12/01 09:05")
-        XCTAssertEqual(ResourceListCellData.date(date).tooltip, "2026/12/01 09:05")
+        XCTAssertEqual(ResourceCellValue.date(date).text, "2026/12/01 09:05")
+        XCTAssertEqual(ResourceCellValue.date(date).tooltip, "2026/12/01 09:05")
     }
 }

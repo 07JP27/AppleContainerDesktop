@@ -368,7 +368,7 @@ private actor LogsDetailRunner: ProcessRunning {
             return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: stdout, stderr: stderr)
         }
         if command.arguments.first == "list" || command.arguments.first == "inspect" {
-            return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: ResourceFixtures.containers, stderr: "")
+            return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: "[\(ResourceFixtures.container)]", stderr: "")
         }
         return CLIProcessResult(preview: command.preview, exitCode: 0, stdout: "[]", stderr: "")
     }
